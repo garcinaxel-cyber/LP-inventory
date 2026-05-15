@@ -420,7 +420,6 @@ async function checkActiveInventory() {
   try {
     const snap = await db.collection('inventories')
       .where('status','==','active')
-      .orderBy('createdAt','desc')
       .limit(1).get();
     if (!snap.empty) {
       const doc = snap.docs[0];
@@ -436,7 +435,8 @@ async function checkActiveInventory() {
       render();
     }
   } catch(e) {
-    console.error(e);
+    console.error('checkActiveInventory error:', e);
+    toast('Firebase error: ' + (e.message || e.code || e));
     S.screen = 'home';
     render();
   }
