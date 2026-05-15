@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Inventory / Kiểm kê</title>
+
+  <!-- Firebase v9 Compat -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <!-- SheetJS -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <style>
+    :root {
+      --bg:          #1a1a2e;
+      --bg-card:     #16213e;
+      --bg-card2:    #1c2a4a;
+      --bg-input:    #0f3460;
+      --accent:      #0f9b8e;
+      --accent-h:    #0d8a7e;
+      --green:       #27ae60;
+      --green-bg:    rgba(39,174,96,0.06);
+      --grey:        #6b7280;
+      --grey-l:      #9ca3af;
+      --text:        #e2e8f0;
+      --text-dim:    #94a3b8;
+      --border:      #2d3748;
+      --red:         #e74c3c;
+      --yellow:      #f39c12;
+      --shadow:      0 2px 12px rgba(0,0,0,0.5);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+      font-size: 16px;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── GLOBAL ELEMENTS ─── */
+    label { display: block; font-size: 13px; color: var(--text-dim); margin-bottom: 6px; font-weight: 500; }
+
+    input[type=text], input[type=password], input[type=number],
+    input[type=tel], textarea, select {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 14px;
+      font-size: 16px;
+      color: var(--text);
+      outline: none;
+      transition: border-color .2s;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+    select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2394a3b8' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 36px; }
+
+    .btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      width: 100%; padding: 15px; border-radius: 12px;
+      font-size: 15px; font-weight: 600; border: none; cursor: pointer;
+      transition: background .15s, opacity .15s; min-height: 50px;
+    }
+    .btn-primary  { background: var(--accent); color: #fff; }
+    .btn-primary:active  { background: var(--accent-h); }
+    .btn-secondary { background: var(--bg-input); color: var(--text); border: 1.5px solid var(--border); }
+    .btn-danger   { background: var(--red); color: #fff; }
+    .btn:disabled { opacity: .45; pointer-events: none; }
+
+    .form-group { margin-bottom: 18px; }
+
+    .checkbox-row {
+      display: flex; align-items: center; gap: 12px; cursor: pointer;
+      padding: 14px; background: var(--bg-input);
+      border: 1.5px solid var(--border); border-radius: 10px;
+    }
+    .checkbox-row input[type=checkbox] { width: 22px; height: 22px; min-width: 22px; accent-color: var(--accent); cursor: pointer; }
+    .checkbox-row span { font-size: 15px; }
+
+    /* ─── SETUP ─── */
+    .setup-screen {
+      min-height: 100vh; display: flex; flex-direction: column;
+      justify-content: center; align-items: center; padding: 24px; gap: 0;
+    }
+    .setup-card {
+      width: 100%; max-width: 420px; background: var(--bg-card);
+      border-radius: 18px; padding: 32px 24px; border: 1px solid var(--border);
+    }
+    .setup-logo  { text-align: center; font-size: 48px; margin-bottom: 8px; }
+    .setup-title { font-size: 22px; font-weight: 800; color: var(--accent); text-align: center; }
+    .setup-sub   { font-size: 13px; color: var(--text-dim); text-align: center; margin-bottom: 28px; margin-top: 4px; }
+
+    /* ─── TOP BAR ─── */
+    .top-bar {
+      position: sticky; top: 0; z-index: 100;
+      background: var(--bg-card); border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+    }
+    .top-bar-main  { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .top-bar-info  { flex: 1; min-width: 0; }
+    .top-bar-title { font-size: 17px; font-weight: 800; color: var(--accent); }
+    .top-bar-prog  { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+    .top-bar-right { display: flex; align-items: center; gap: 6px; padding-top: 2px; }
+    .prog-bar-wrap { height: 4px; background: var(--border); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+    .prog-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width .4s; }
+
+    /* ─── ICON BTN ─── */
+    .icon-btn {
+      width: 44px; height: 44px; min-width: 44px;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--bg-input); border: 1px solid var(--border);
+      border-radius: 10px; cursor: pointer; font-size: 19px;
+      transition: background .15s;
+    }
+    .icon-btn:active { background: var(--border); }
+
+    /* ─── FILTERS ─── */
+    .filters {
+      position: sticky; top: 80px; z-index: 99;
+      background: var(--bg); padding: 8px 14px 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .filter-row  { display: flex; gap: 7px; align-items: center; }
+    .filter-row input, .filter-row select { padding: 9px 12px; font-size: 14px; }
+
+    .toggle-pill {
+      display: flex; align-items: center; gap: 7px;
+      padding: 7px 13px; border-radius: 20px; font-size: 12px;
+      cursor: pointer; border: 1px solid var(--border);
+      background: var(--bg-card); color: var(--text-dim);
+      white-space: nowrap; user-select: none; transition: all .15s; min-height: 36px;
+    }
+    .toggle-pill.active { border-color: var(--accent); color: var(--accent); background: rgba(15,155,142,.1); }
+    .toggle-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--grey); transition: background .15s; }
+    .toggle-pill.active .toggle-dot { background: var(--accent); }
+
+    /* ─── PRODUCT LIST ─── */
+    #product-list { padding: 10px 14px 110px; display: flex; flex-direction: column; gap: 9px; }
+
+    .product-card {
+      background: var(--bg-card); border-radius: 14px;
+      border: 1px solid var(--border); border-left: 3px solid var(--grey);
+      padding: 13px; transition: border-left-color .2s, background .2s;
+    }
+    .product-card.counted { border-left-color: var(--green); background: var(--green-bg); }
+    .product-card.no-odoo-card { opacity: .78; font-style: italic; }
+
+    .prod-name { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 6px; line-height: 1.3; }
+    .prod-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+
+    .badge { font-size: 11px; padding: 3px 8px; border-radius: 9px; font-weight: 500; }
+    .badge-cat  { background: rgba(15,155,142,.15); color: var(--accent); }
+    .badge-zone { background: rgba(99,102,241,.15); color: #818cf8; }
+    .badge-warn { background: rgba(231,76,60,.15); color: var(--red); }
+
+    /* ─── QTY ROW ─── */
+    .qty-row { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; }
+
+    .qty-btn {
+      width: 48px; height: 48px; min-width: 48px;
+      background: var(--bg-input); border: 1.5px solid var(--border);
+      border-radius: 10px; font-size: 22px; color: var(--text);
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      user-select: none; -webkit-user-select: none; transition: background .1s;
+    }
+    .qty-btn:active { background: var(--accent); border-color: var(--accent); }
+    .qty-btn:disabled { opacity: .35; pointer-events: none; }
+
+    .qty-input {
+      flex: 1; text-align: center; font-size: 26px; font-weight: 800;
+      padding: 8px; background: var(--bg-input);
+      border: 2px solid var(--border); border-radius: 10px; color: var(--text);
+    }
+    .qty-input:focus { border-color: var(--accent); }
+    .qty-input.uncounted { background: rgba(107,114,128,.12); color: var(--grey-l); border-color: var(--border); }
+    .qty-input:disabled { opacity: .4; }
+
+    .comment-input {
+      width: 100%; padding: 9px 12px; font-size: 13px;
+      background: var(--bg-input); border: 1.5px solid var(--border);
+      border-radius: 8px; color: var(--text); resize: none; min-height: 36px;
+    }
+    .comment-input:focus { border-color: var(--accent); }
+
+    .counted-by-line { font-size: 11px; color: var(--text-dim); margin-top: 7px; font-style: italic; min-height: 14px; }
+
+    /* ─── OVERLAY INDICATORS ─── */
+    #sync-badge {
+      position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+      background: var(--accent); color: #fff; font-size: 11px;
+      padding: 4px 12px; border-radius: 12px; z-index: 500;
+      opacity: 0; transition: opacity .3s; pointer-events: none;
+      white-space: nowrap;
+    }
+    #sync-badge.on { opacity: 1; }
+
+    #offline-banner {
+      background: var(--yellow); color: #111; text-align: center;
+      padding: 9px 14px; font-size: 12px; font-weight: 600;
+      display: none; position: sticky; top: 0; z-index: 200;
+    }
+    #offline-banner.on { display: block; }
+
+    #scroll-top {
+      position: fixed; bottom: 84px; right: 14px;
+      width: 46px; height: 46px;
+      background: var(--bg-card2); border: 1px solid var(--border);
+      border-radius: 50%; font-size: 19px; color: var(--text);
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      opacity: 0; transition: opacity .3s; z-index: 140; box-shadow: var(--shadow);
+      pointer-events: none;
+    }
+    #scroll-top.on { opacity: 1; pointer-events: auto; }
+
+    /* ─── EXPORT FAB ─── */
+    .export-fab {
+      position: fixed; bottom: 16px; right: 14px;
+      background: var(--accent); color: #fff;
+      border: none; border-radius: 26px; padding: 14px 20px;
+      font-size: 14px; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; gap: 8px;
+      box-shadow: var(--shadow); z-index: 140;
+    }
+    .export-fab:active { background: var(--accent-h); }
+
+    /* ─── MODAL ─── */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.72);
+      z-index: 300; display: flex; align-items: flex-end; justify-content: center;
+    }
+    .modal {
+      background: var(--bg-card); border-radius: 20px 20px 0 0;
+      padding: 24px; width: 100%; max-width: 480px;
+      border: 1px solid var(--border); border-bottom: none;
+      max-height: 82vh; overflow-y: auto;
+    }
+    .modal-title { font-size: 17px; font-weight: 700; color: var(--accent); margin-bottom: 16px; }
+    .modal-stat  { font-size: 13px; color: var(--text-dim); margin-bottom: 8px; padding: 10px 13px; background: var(--bg-input); border-radius: 8px; }
+    .modal-stat strong { color: var(--text); font-size: 15px; }
+    .modal-actions { display: flex; gap: 10px; margin-top: 18px; }
+    .modal-actions .btn { flex: 1; }
+
+    /* ─── SETTINGS PANEL ─── */
+    .settings-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.72);
+      z-index: 300; display: flex; align-items: flex-end; justify-content: center;
+    }
+    .settings-panel {
+      background: var(--bg-card); border-radius: 20px 20px 0 0;
+      padding: 24px; width: 100%; max-width: 480px;
+      border: 1px solid var(--border); border-bottom: none;
+      max-height: 88vh; overflow-y: auto;
+    }
+    .settings-title { font-size: 17px; font-weight: 700; color: var(--accent); margin-bottom: 20px; }
+
+    /* ─── HOME ─── */
+    .home-wrap {
+      min-height: 100vh; display: flex; flex-direction: column;
+      justify-content: center; align-items: center; padding: 28px 20px; gap: 0;
+    }
+    .home-card { width: 100%; max-width: 420px; text-align: center; }
+    .home-logo  { font-size: 56px; margin-bottom: 8px; }
+    .home-title { font-size: 26px; font-weight: 900; color: var(--accent); }
+    .home-sub   { font-size: 13px; color: var(--text-dim); margin-top: 4px; margin-bottom: 28px; }
+    .home-welcome { font-size: 16px; margin-bottom: 20px; color: var(--text); }
+
+    /* ─── IMPORT ─── */
+    .import-wrap { padding: 20px 14px; max-width: 480px; margin: 0 auto; }
+    .import-title { font-size: 19px; font-weight: 800; color: var(--accent); margin-bottom: 4px; }
+    .import-sub   { font-size: 12px; color: var(--text-dim); margin-bottom: 20px; }
+    .import-section { background: var(--bg-card); border-radius: 14px; border: 1px solid var(--border); padding: 16px; margin-bottom: 14px; }
+    .import-section-title { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+
+    .file-wrap { position: relative; }
+    .file-drop {
+      border: 2px dashed var(--border); border-radius: 10px; padding: 18px 12px;
+      text-align: center; font-size: 13px; color: var(--text-dim);
+      position: relative; display: flex; align-items: center;
+      justify-content: center; flex-direction: column; gap: 3px; min-height: 58px;
+      transition: border-color .2s;
+    }
+    .file-drop.ok { border-color: var(--accent); color: var(--accent); }
+    input[type=file] { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+
+    /* ─── DASHBOARD ─── */
+    .dashboard-wrap { padding: 14px; }
+    .stat-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+    .stat-label { font-size: 12px; color: var(--text-dim); font-weight: 600; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; }
+    .stat-val { font-size: 30px; font-weight: 900; }
+    .stat-sub { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+    .zone-row, .staff-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+    }
+    .zone-row:last-child, .staff-row:last-child { border-bottom: none; }
+
+    /* ─── MISC ─── */
+    .back-btn {
+      display: flex; align-items: center; gap: 7px; color: var(--accent);
+      font-size: 14px; font-weight: 500; cursor: pointer; padding: 6px 0;
+      margin-bottom: 16px; background: none; border: none;
+    }
+    .toast {
+      position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%);
+      background: var(--bg-card2); border: 1px solid var(--border);
+      color: var(--text); padding: 11px 18px; border-radius: 12px;
+      font-size: 13px; z-index: 600; text-align: center;
+      white-space: nowrap; box-shadow: var(--shadow);
+      pointer-events: none; opacity: 0; transition: opacity .25s;
+    }
+    .toast.on { opacity: 1; }
+    .empty-state { text-align: center; padding: 44px 16px; color: var(--text-dim); font-size: 14px; }
+    .empty-icon { font-size: 44px; margin-bottom: 10px; }
+    .divider { height: 1px; background: var(--border); margin: 16px 0; }
+  </style>
+</head>
+<body>
+  <div id="offline-banner">⚠️ Offline — changes will sync when reconnected / Ngoại tuyến — thay đổi sẽ đồng bộ khi kết nối lại</div>
+  <div id="app"></div>
+  <div id="sync-badge">⟳ Syncing… / Đang đồng bộ…</div>
+  <button id="scroll-top" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button>
+  <div id="toast" class="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════
+// FIREBASE
+// ══════════════════════════════════════════════
+const firebaseConfig = {
+  apiKey: "AIzaSyBYY1VYCqceXH4qa1n4GRSPvLzG0n3q68U",
+  authDomain: "inventory-lp.firebaseapp.com",
+  projectId: "inventory-lp",
+  storageBucket: "inventory-lp.firebasestorage.app",
+  messagingSenderId: "1048690136817",
+  appId: "1:1048690136817:web:afe25151af73f733e57b50",
+  measurementId: "G-81FE1EL4D7"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+
+// ══════════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════════
+const S = {
+  screen: 'setup',       // setup | home | import | inventory | dashboard
+  user: { name: '', isManager: false, pin: '1234' },
+  invId: null,
+  invData: null,
+  products: [],          // [{id, product_id, category, storageLocation}]
+  counts: {},            // safeKey → {quantity, comment, countedBy, countedAt}
+  filters: { search: '', cat: '', zone: '', uncountedOnly: false },
+  countedBottom: false,
+  hasZone: false,
+  unsubCounts: null,
+  debounce: {},
+  dirty: new Set(),
+  online: navigator.onLine,
+};
+
+// ══════════════════════════════════════════════
+// UTILS
+// ══════════════════════════════════════════════
+function safeKey(str) {
+  if (!str) return '__null__';
+  return String(str).trim().replace(/[\/\.#\[\]$%]/g, '_').substring(0, 1490) || '__empty__';
+}
+function pk(p) { return safeKey(p.product_id); }
+
+function esc(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+let _toastT;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(_toastT);
+  _toastT = setTimeout(() => el.classList.remove('on'), 2800);
+}
+
+function showSync(on) {
+  document.getElementById('sync-badge').classList.toggle('on', on);
+}
+
+function updateOffline() {
+  document.getElementById('offline-banner').classList.toggle('on', !S.online);
+}
+
+function countedN()  { return Object.values(S.counts).filter(c => c.quantity !== null && c.quantity !== '').length; }
+function totalN()    { return S.products.length; }
+function pct()       { const t = totalN(); return t ? Math.round(countedN()/t*100) : 0; }
+
+function fmtTs(ts) {
+  if (!ts) return '';
+  try {
+    const d = ts.toDate ? ts.toDate() : new Date(ts);
+    return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  } catch { return ''; }
+}
+
+function cats()  { return [...new Set(S.products.map(p=>p.category).filter(Boolean))].sort(); }
+function zones() { return [...new Set(S.products.map(p=>p.storageLocation).filter(Boolean))].sort(); }
+
+// ══════════════════════════════════════════════
+// FIREBASE OPS
+// ══════════════════════════════════════════════
+async function checkActiveInventory() {
+  try {
+    const snap = await db.collection('inventories')
+      .where('status','==','active')
+      .orderBy('createdAt','desc')
+      .limit(1).get();
+    if (!snap.empty) {
+      const doc = snap.docs[0];
+      S.invId   = doc.id;
+      S.invData = doc.data();
+      S.products = doc.data().products || [];
+      S.hasZone  = S.products.some(p => p.storageLocation);
+      S.screen   = 'inventory';
+      render();
+      subscribeCounts();
+    } else {
+      S.screen = 'home';
+      render();
+    }
+  } catch(e) {
+    console.error(e);
+    S.screen = 'home';
+    render();
+  }
+}
+
+async function createInventory(products) {
+  const ref = await db.collection('inventories').add({
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    createdBy: S.user.name,
+    status: 'active',
+    products,
+  });
+  S.invId    = ref.id;
+  S.invData  = { createdBy: S.user.name, status: 'active', products };
+  S.products = products;
+  S.hasZone  = products.some(p => p.storageLocation);
+  S.counts   = {};
+  S.screen   = 'inventory';
+  render();
+  subscribeCounts();
+}
+
+function subscribeCounts() {
+  if (S.unsubCounts) S.unsubCounts();
+  S.unsubCounts = db.collection('inventories').doc(S.invId)
+    .collection('counts')
+    .onSnapshot(snap => {
+      snap.docChanges().forEach(ch => {
+        const key = ch.doc.id;
+        if (ch.type === 'removed') delete S.counts[key];
+        else S.counts[key] = ch.doc.data();
+      });
+      if (S.screen === 'inventory') {
+        snap.docChanges().forEach(ch => {
+          if (!S.dirty.has(ch.doc.id))
+            patchCard(ch.doc.id, S.counts[ch.doc.id] || null);
+        });
+        patchProgress();
+      }
+    }, err => console.error('counts listener:', err));
+}
+
+function saveCount(key, qty, comment) {
+  clearTimeout(S.debounce[key]);
+  S.dirty.add(key);
+  S.debounce[key] = setTimeout(async () => {
+    if (!S.invId) return;
+    const q = (qty === '' || qty === null || qty === undefined) ? null : parseInt(qty, 10);
+    showSync(true);
+    try {
+      const data = {
+        quantity: isNaN(q) ? null : q,
+        comment: comment || '',
+        countedBy: S.user.name,
+        countedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      };
+      await db.collection('inventories').doc(S.invId)
+        .collection('counts').doc(key).set(data, { merge: true });
+      S.counts[key] = { ...data, quantity: isNaN(q)?null:q };
+    } catch(e) {
+      toast('Save failed / Lưu thất bại');
+      console.error(e);
+    } finally {
+      showSync(false);
+      S.dirty.delete(key);
+    }
+  }, 500);
+}
+
+async function completeInventory() {
+  try {
+    await db.collection('inventories').doc(S.invId).update({ status: 'completed' });
+    if (S.unsubCounts) S.unsubCounts();
+    S.invId = null; S.products = []; S.counts = {};
+    toast('Completed! / Đã hoàn thành!');
+    S.screen = 'home';
+    render();
+    checkActiveInventory();
+  } catch(e) { toast('Error / Lỗi'); console.error(e); }
+}
+
+// ══════════════════════════════════════════════
+// XLSX IMPORT
+// ══════════════════════════════════════════════
+const impFiles = { f1: null, f2: null };
+
+function readXlsx(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = e => {
+      try {
+        const wb = XLSX.read(e.target.result, { type:'array' });
+        res(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval:'' }));
+      } catch(err) { rej(err); }
+    };
+    r.onerror = rej;
+    r.readAsArrayBuffer(file);
+  });
+}
+
+async function mergeProducts() {
+  const [rows1, rows2] = await Promise.all([readXlsx(impFiles.f1), readXlsx(impFiles.f2)]);
+  const stockMap = {};
+  rows2.forEach(r => {
+    const nm = String(r['product_id']||'').trim().toLowerCase();
+    const id = String(r['id']||'').trim();
+    if (nm && id) stockMap[nm] = id;
+  });
+  const hasZoneCol = rows1.some(r => 'Storage Location' in r);
+  const products = rows1
+    .map(r => {
+      const name = String(r['Product']||'').trim();
+      if (!name) return null;
+      return {
+        id: stockMap[name.toLowerCase()] || null,
+        product_id: name,
+        category: String(r['Product Category']||'').trim(),
+        storageLocation: String(r['Storage Location']||'').trim() || null,
+      };
+    })
+    .filter(Boolean);
+  return { products, hasZoneCol };
+}
+
+// ══════════════════════════════════════════════
+// XLSX EXPORT
+// ══════════════════════════════════════════════
+function doExport() {
+  const rows = S.products
+    .filter(p => {
+      const c = S.counts[pk(p)];
+      return p.id && c && c.quantity !== null && c.quantity !== '';
+    })
+    .map(p => {
+      const c = S.counts[pk(p)];
+      return { id: p.id, product_id: p.product_id, counted_quantity: parseInt(c.quantity,10) };
+    });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Inventory');
+  XLSX.writeFile(wb, `inventory_${new Date().toISOString().split('T')[0]}.xlsx`);
+  closeModal();
+  toast('Exported! / Đã xuất!');
+}
+
+// ══════════════════════════════════════════════
+// DOM PATCHES (inventory screen only)
+// ══════════════════════════════════════════════
+function patchCard(key, c) {
+  const card = document.querySelector(`.product-card[data-key="${CSS.escape(key)}"]`);
+  if (!card) return;
+  const qty     = c && c.quantity !== null && c.quantity !== undefined ? c.quantity : '';
+  const comment = c ? (c.comment || '') : '';
+  const counted = (qty !== '' && qty !== null);
+
+  const qi = card.querySelector('.qty-input');
+  if (qi && document.activeElement !== qi) {
+    qi.value = counted ? qty : '';
+    qi.classList.toggle('uncounted', !counted);
+  }
+  const ci = card.querySelector('.comment-input');
+  if (ci && document.activeElement !== ci) ci.value = comment;
+
+  card.classList.toggle('counted', counted);
+
+  if (S.user.isManager) {
+    const bl = card.querySelector('.counted-by-line');
+    if (bl) bl.textContent = counted && c.countedBy
+      ? `✓ Counted by ${c.countedBy} / Đếm bởi ${c.countedBy} · ${fmtTs(c.countedAt)}`
+      : '';
+  }
+}
+
+function patchProgress() {
+  const fill = document.querySelector('.prog-bar-fill');
+  const txt  = document.querySelector('.top-bar-prog');
+  if (fill) fill.style.width = pct() + '%';
+  if (txt)  txt.textContent  = `Counted: ${countedN()} / ${totalN()} · Đã đếm: ${countedN()} / ${totalN()}`;
+}
+
+// ══════════════════════════════════════════════
+// RENDER: SETUP
+// ══════════════════════════════════════════════
+function renderSetup() {
+  document.getElementById('app').innerHTML = `
+    <div class="setup-screen">
+      <div class="setup-card">
+        <div class="setup-logo">📦</div>
+        <div class="setup-title">Inventory / Kiểm kê</div>
+        <div class="setup-sub">Warehouse Management · Quản lý kho</div>
+
+        <div class="form-group">
+          <label>Your name / Tên của bạn</label>
+          <input type="text" id="s-name" placeholder="Enter your name…" autocomplete="given-name" />
+        </div>
+
+        <div class="form-group">
+          <label class="checkbox-row" for="s-mgr">
+            <input type="checkbox" id="s-mgr" />
+            <span>I am the manager / Tôi là quản lý</span>
+          </label>
+        </div>
+
+        <div id="s-pin-group" style="display:none;" class="form-group">
+          <label>Manager PIN — 4 digits / Mã PIN 4 chữ số</label>
+          <input type="tel" id="s-pin" maxlength="4" pattern="[0-9]{4}" placeholder="e.g. 1234" inputmode="numeric" />
+          <div style="font-size:11px; color:var(--text-dim); margin-top:5px;">Default is 1234 if left blank / Mặc định 1234 nếu để trống</div>
+        </div>
+
+        <button class="btn btn-primary" id="s-go" onclick="submitSetup()">Get started / Bắt đầu</button>
+      </div>
+    </div>`;
+
+  document.getElementById('s-mgr').addEventListener('change', function() {
+    document.getElementById('s-pin-group').style.display = this.checked ? 'block' : 'none';
+  });
+  document.getElementById('s-name').focus();
+}
+
+function submitSetup() {
+  const name = document.getElementById('s-name').value.trim();
+  if (!name) { toast('Please enter your name / Vui lòng nhập tên'); return; }
+  const isMgr = document.getElementById('s-mgr').checked;
+  const pinVal = (document.getElementById('s-pin')?.value.trim()) || '';
+  const pin = /^\d{4}$/.test(pinVal) ? pinVal : '1234';
+
+  S.user = { name, isManager: isMgr, pin };
+  localStorage.setItem('inv_name', name);
+  localStorage.setItem('inv_isMgr', isMgr ? '1' : '0');
+  localStorage.setItem('inv_pin', pin);
+
+  S.screen = 'home';
+  render();
+  checkActiveInventory();
+}
+
+// ══════════════════════════════════════════════
+// RENDER: HOME
+// ══════════════════════════════════════════════
+function renderHome() {
+  document.getElementById('app').innerHTML = `
+    <div class="home-wrap">
+      <div class="home-card">
+        <div class="home-logo">📦</div>
+        <div class="home-title">Inventory / Kiểm kê</div>
+        <div class="home-sub">Warehouse Management · Quản lý kho</div>
+        <div class="home-welcome">Welcome, <strong>${esc(S.user.name)}</strong> 👋</div>
+        <div style="color:var(--text-dim); font-size:13px; margin-bottom:24px;">
+          No active inventory / Không có kiểm kê đang hoạt động
+        </div>
+        <button class="btn btn-primary" style="margin-bottom:10px;" onclick="handleStartNew()">
+          ➕ Start new inventory / Bắt đầu kiểm kê mới
+        </button>
+        <button class="btn btn-secondary" onclick="checkActiveInventory()">
+          🔄 Refresh / Làm mới
+        </button>
+      </div>
+    </div>`;
+}
+
+function handleStartNew() {
+  if (!S.user.isManager) {
+    toast('Ask your manager to start the inventory / Yêu cầu quản lý bắt đầu kiểm kê');
+    return;
+  }
+  impFiles.f1 = null; impFiles.f2 = null;
+  S.screen = 'import';
+  render();
+}
+
+// ══════════════════════════════════════════════
+// RENDER: IMPORT
+// ══════════════════════════════════════════════
+function renderImport() {
+  document.getElementById('app').innerHTML = `
+    <div class="import-wrap">
+      <button class="back-btn" onclick="S.screen='home'; render();">← Back / Quay lại</button>
+      <div class="import-title">📥 Import files / Nhập tệp</div>
+      <div class="import-sub">Select two Excel files to start a new inventory / Chọn hai tệp Excel để bắt đầu kiểm kê mới</div>
+
+      <div class="import-section">
+        <div class="import-section-title">① Product_template.xlsx</div>
+        <div style="font-size:11px; color:var(--text-dim); margin-bottom:10px;">
+          Required columns: <strong>Product</strong>, <strong>Product Category</strong><br>
+          Optional: <strong>Storage Location</strong>
+        </div>
+        <div class="file-wrap">
+          <div class="file-drop" id="fd1">
+            <div style="font-size:22px;">📄</div>
+            <div id="fl1">Tap to select / Nhấn để chọn</div>
+          </div>
+          <input type="file" accept=".xlsx,.xls" onchange="onFile1(this)" />
+        </div>
+      </div>
+
+      <div class="import-section">
+        <div class="import-section-title">② Export_stock_template.xlsx</div>
+        <div style="font-size:11px; color:var(--text-dim); margin-bottom:10px;">
+          Required columns: <strong>id</strong> (Odoo ID), <strong>product_id</strong> (product name)
+        </div>
+        <div class="file-wrap">
+          <div class="file-drop" id="fd2">
+            <div style="font-size:22px;">📄</div>
+            <div id="fl2">Tap to select / Nhấn để chọn</div>
+          </div>
+          <input type="file" accept=".xlsx,.xls" onchange="onFile2(this)" />
+        </div>
+      </div>
+
+      <div id="imp-summary" style="display:none;"></div>
+
+      <button id="imp-btn" class="btn btn-primary" style="margin-top:14px;" disabled onclick="doImport()">
+        ✅ Create inventory / Tạo kiểm kê
+      </button>
+    </div>`;
+}
+
+function onFile1(inp) {
+  impFiles.f1 = inp.files[0];
+  if (impFiles.f1) { document.getElementById('fd1').classList.add('ok'); document.getElementById('fl1').textContent = '✅ ' + impFiles.f1.name; }
+  checkImpReady();
+}
+function onFile2(inp) {
+  impFiles.f2 = inp.files[0];
+  if (impFiles.f2) { document.getElementById('fd2').classList.add('ok'); document.getElementById('fl2').textContent = '✅ ' + impFiles.f2.name; }
+  checkImpReady();
+}
+function checkImpReady() {
+  const btn = document.getElementById('imp-btn');
+  if (btn) btn.disabled = !(impFiles.f1 && impFiles.f2);
+}
+
+async function doImport() {
+  const btn = document.getElementById('imp-btn');
+  btn.disabled = true;
+  btn.textContent = 'Processing… / Đang xử lý…';
+  try {
+    const { products, hasZoneCol } = await mergeProducts();
+    const noId = products.filter(p => !p.id).length;
+    const summary = document.getElementById('imp-summary');
+    summary.style.display = 'block';
+    summary.innerHTML = `
+      <div class="stat-card" style="margin-bottom:10px; text-align:center;">
+        <div style="font-size:18px; font-weight:800; color:var(--green);">${products.length}</div>
+        <div style="font-size:12px; color:var(--text-dim); margin-top:2px;">products loaded / sản phẩm đã tải</div>
+        <div class="divider" style="margin:10px 0;"></div>
+        <div style="font-size:13px; color:var(--text-dim);">
+          ${products.length - noId} with Odoo ID &nbsp;·&nbsp; ${noId} without / không có ID
+          ${hasZoneCol ? '<br><span style="color:var(--accent);">✓ Storage Location column detected</span>' : ''}
+        </div>
+      </div>`;
+    await createInventory(products);
+  } catch(e) {
+    console.error(e);
+    toast('Import failed / Nhập thất bại');
+    btn.disabled = false;
+    btn.textContent = '✅ Create inventory / Tạo kiểm kê';
+  }
+}
+
+// ══════════════════════════════════════════════
+// RENDER: INVENTORY SCREEN
+// ══════════════════════════════════════════════
+function filteredProducts() {
+  let ps = [...S.products];
+  const q = S.filters.search.trim().toLowerCase();
+  if (q) ps = ps.filter(p => p.product_id.toLowerCase().includes(q));
+  if (S.filters.cat)  ps = ps.filter(p => p.category === S.filters.cat);
+  if (S.filters.zone) ps = ps.filter(p => p.storageLocation === S.filters.zone);
+  if (S.filters.uncountedOnly) ps = ps.filter(p => {
+    const c = S.counts[pk(p)];
+    return !c || c.quantity === null || c.quantity === '';
+  });
+  ps.sort((a, b) => {
+    const za = a.storageLocation || 'zzz', zb = b.storageLocation || 'zzz';
+    if (za !== zb) return za.localeCompare(zb);
+    if (a.category !== b.category) return (a.category||'').localeCompare(b.category||'');
+    return a.product_id.localeCompare(b.product_id);
+  });
+  if (S.countedBottom) {
+    const uncnt = ps.filter(p => { const c=S.counts[pk(p)]; return !c||c.quantity===null||c.quantity===''; });
+    const cnt   = ps.filter(p => { const c=S.counts[pk(p)]; return c&&c.quantity!==null&&c.quantity!==''; });
+    ps = [...uncnt, ...cnt];
+  }
+  return ps;
+}
+
+function renderInventory() {
+  const cl = cats(), zl = zones();
+  const cnt = countedN(), tot = totalN();
+  const completed = S.invData?.status === 'completed';
+  const app = document.getElementById('app');
+
+  app.innerHTML = `
+    <div class="top-bar">
+      <div class="top-bar-main">
+        <div class="top-bar-info">
+          <div class="top-bar-title">
+            📦 Inventory / Kiểm kê
+            ${completed ? ' <span style="font-size:11px;background:var(--grey);padding:2px 7px;border-radius:8px;">Completed</span>' : ''}
+          </div>
+          <div class="top-bar-prog">Counted: ${cnt} / ${tot} · Đã đếm: ${cnt} / ${tot}</div>
+          <div class="prog-bar-wrap"><div class="prog-bar-fill" style="width:${pct()}%"></div></div>
+        </div>
+        <div class="top-bar-right">
+          ${S.user.isManager ? `<button class="icon-btn" onclick="S.screen='dashboard';render();" title="Dashboard">📊</button>` : ''}
+          <button class="icon-btn" onclick="openSettings()" title="Settings">⚙️</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="filters">
+      <div class="filter-row">
+        <input type="text" id="f-search" placeholder="🔍 Search / Tìm kiếm…"
+          value="${esc(S.filters.search)}"
+          oninput="S.filters.search=this.value; renderList();" />
+      </div>
+      <div class="filter-row">
+        <select id="f-cat" onchange="S.filters.cat=this.value; renderList();">
+          <option value="">All categories / Tất cả danh mục</option>
+          ${cl.map(c=>`<option value="${esc(c)}"${S.filters.cat===c?' selected':''}>${esc(c)}</option>`).join('')}
+        </select>
+        ${S.hasZone ? `
+        <select id="f-zone" onchange="S.filters.zone=this.value; renderList();">
+          <option value="">All zones / Tất cả khu</option>
+          ${zl.map(z=>`<option value="${esc(z)}"${S.filters.zone===z?' selected':''}>${esc(z)}</option>`).join('')}
+        </select>` : ''}
+      </div>
+      <div class="filter-row" style="flex-wrap:wrap;">
+        <div class="toggle-pill${S.filters.uncountedOnly?' active':''}" onclick="S.filters.uncountedOnly=!S.filters.uncountedOnly; renderList();">
+          <span class="toggle-dot"></span>Uncounted only / Chỉ chưa đếm
+        </div>
+        <div class="toggle-pill${S.countedBottom?' active':''}" onclick="S.countedBottom=!S.countedBottom; renderList();">
+          <span class="toggle-dot"></span>Counted → bottom / Đã đếm → dưới
+        </div>
+      </div>
+    </div>
+
+    <div id="product-list"></div>
+
+    ${S.user.isManager ? `<button class="export-fab" onclick="openExportModal()">📤 Export / Xuất</button>` : ''}
+    <div id="modal-wrap"></div>
+    <div id="settings-wrap"></div>`;
+
+  renderList();
+  setupScrollSpy();
+
+  // event delegation on product list
+  const list = document.getElementById('product-list');
+  list.addEventListener('click', e => {
+    const btn = e.target.closest('.qty-btn');
+    if (!btn) return;
+    const card = btn.closest('.product-card');
+    if (!card || btn.disabled) return;
+    const key   = card.dataset.key;
+    const delta = parseInt(btn.dataset.d, 10);
+    const qi    = card.querySelector('.qty-input');
+    const cur   = qi.value === '' ? null : parseInt(qi.value, 10);
+    const nv    = cur === null ? (delta > 0 ? 1 : 0) : Math.max(0, cur + delta);
+    qi.value = nv;
+    qi.classList.remove('uncounted');
+    card.classList.add('counted');
+    saveCount(key, nv, card.querySelector('.comment-input').value);
+    patchProgress();
+  });
+  list.addEventListener('input', e => {
+    if (!e.target.classList.contains('qty-input')) return;
+    const v = e.target.value;
+    const card = e.target.closest('.product-card');
+    if (v === '') {
+      e.target.classList.add('uncounted');
+      card.classList.remove('counted');
+    } else {
+      if (v.includes('.')) e.target.value = Math.floor(parseFloat(v));
+      e.target.classList.remove('uncounted');
+      card.classList.add('counted');
+    }
+  });
+  list.addEventListener('change', e => {
+    const card = e.target.closest('.product-card');
+    if (!card) return;
+    const key = card.dataset.key;
+    const qi  = card.querySelector('.qty-input');
+    const ci  = card.querySelector('.comment-input');
+    if (e.target.classList.contains('qty-input')) {
+      const v = e.target.value;
+      const fv = v === '' ? '' : Math.max(0, Math.floor(parseFloat(v)||0));
+      e.target.value = v === '' ? '' : fv;
+      if (v !== '') { e.target.classList.remove('uncounted'); card.classList.add('counted'); }
+      else          { e.target.classList.add('uncounted');    card.classList.remove('counted'); }
+      saveCount(key, v===''?'':fv, ci.value);
+      patchProgress();
+    }
+    if (e.target.classList.contains('comment-input')) {
+      saveCount(key, qi.value, e.target.value);
+    }
+  });
+}
+
+function renderList() {
+  const ps       = filteredProducts();
+  const list     = document.getElementById('product-list');
+  const completed = S.invData?.status === 'completed';
+  if (!list) return;
+  if (!ps.length) {
+    list.innerHTML = `<div class="empty-state"><div class="empty-icon">📭</div>No products found / Không tìm thấy sản phẩm</div>`;
+    return;
+  }
+  list.innerHTML = ps.map(p => {
+    const key     = pk(p);
+    const c       = S.counts[key];
+    const qty     = c && c.quantity !== null && c.quantity !== undefined ? c.quantity : '';
+    const comment = c ? (c.comment||'') : '';
+    const counted = qty !== '' && qty !== null;
+    const hasId   = !!p.id;
+    return `
+      <div class="product-card${counted?' counted':''}${!hasId?' no-odoo-card':''}" data-key="${esc(key)}">
+        <div class="prod-name">${!hasId?'⚠️ ':''}${esc(p.product_id)}</div>
+        <div class="prod-badges">
+          ${p.category      ? `<span class="badge badge-cat">${esc(p.category)}</span>` : ''}
+          ${p.storageLocation ? `<span class="badge badge-zone">📍 ${esc(p.storageLocation)}</span>` : ''}
+          ${!hasId ? `<span class="badge badge-warn">No Odoo ID</span>` : ''}
+        </div>
+        <div class="qty-row">
+          <button class="qty-btn" data-d="-1"${completed?' disabled':''}>−</button>
+          <input class="qty-input${!counted?' uncounted':''}" type="number"
+            inputmode="numeric" min="0" step="1"
+            value="${counted ? qty : ''}" placeholder="?"
+            data-key="${esc(key)}"
+            ${completed ? 'readonly' : ''} />
+          <button class="qty-btn" data-d="1"${completed?' disabled':''}>+</button>
+        </div>
+        <textarea class="comment-input" placeholder="Note / Ghi chú" data-key="${esc(key)}"
+          ${completed ? 'readonly' : ''}
+          rows="1">${esc(comment)}</textarea>
+        ${S.user.isManager
+          ? `<div class="counted-by-line">${counted && c.countedBy
+              ? `✓ Counted by ${esc(c.countedBy)} / Đếm bởi ${esc(c.countedBy)} · ${fmtTs(c.countedAt)}`
+              : ''}</div>`
+          : ''}
+      </div>`;
+  }).join('');
+}
+
+// ══════════════════════════════════════════════
+// EXPORT MODAL
+// ══════════════════════════════════════════════
+function openExportModal() {
+  const withId   = S.products.filter(p => { const c=S.counts[pk(p)]; return p.id&&c&&c.quantity!==null&&c.quantity!==''; }).length;
+  const noId     = S.products.filter(p => { const c=S.counts[pk(p)]; return !p.id&&c&&c.quantity!==null&&c.quantity!==''; }).length;
+  const notDone  = S.products.filter(p => { const c=S.counts[pk(p)]; return !c||c.quantity===null||c.quantity===''; }).length;
+  document.getElementById('modal-wrap').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+      <div class="modal">
+        <div class="modal-title">📤 Export / Xuất</div>
+        <div class="modal-stat"><strong>${withId}</strong> products counted / sản phẩm đã đếm</div>
+        <div class="modal-stat"><strong>${notDone}</strong> not yet counted — will not be exported / chưa đếm — sẽ không xuất</div>
+        <div class="modal-stat"><strong>${noId}</strong> excluded — no Odoo ID / bị loại — không có ID</div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" onclick="closeModal()">Cancel / Hủy</button>
+          <button class="btn btn-primary" onclick="doExport()">📥 Export / Xuất</button>
+        </div>
+      </div>
+    </div>`;
+}
+function closeModal() { const w=document.getElementById('modal-wrap'); if(w) w.innerHTML=''; }
+
+// ══════════════════════════════════════════════
+// SETTINGS PANEL
+// ══════════════════════════════════════════════
+function openSettings() {
+  const wrap = document.getElementById('settings-wrap');
+  if (!wrap) return;
+  wrap.innerHTML = `
+    <div class="settings-overlay" onclick="if(event.target===this)closeSettings()">
+      <div class="settings-panel">
+        <div class="settings-title">⚙️ Settings / Cài đặt</div>
+
+        <div class="form-group">
+          <label>Your name / Tên của bạn</label>
+          <input type="text" id="st-name" value="${esc(S.user.name)}" />
+        </div>
+
+        ${S.user.isManager ? `
+        <div class="form-group">
+          <label>Current PIN / PIN hiện tại</label>
+          <input type="tel" id="st-cur-pin" maxlength="4" inputmode="numeric" placeholder="••••" />
+        </div>
+        <div class="form-group">
+          <label>New PIN (leave blank to keep) / PIN mới (để trống để giữ nguyên)</label>
+          <input type="tel" id="st-new-pin" maxlength="4" inputmode="numeric" placeholder="4 digits / 4 chữ số" />
+        </div>` : ''}
+
+        <div class="modal-actions">
+          <button class="btn btn-secondary" onclick="closeSettings()">Cancel / Hủy</button>
+          <button class="btn btn-primary" onclick="saveSettings()">Save / Lưu</button>
+        </div>
+
+        <div class="divider"></div>
+        <button class="btn btn-danger" onclick="confirmLogout()">🚪 Change user / Đổi người dùng</button>
+      </div>
+    </div>`;
+}
+
+function saveSettings() {
+  const name = document.getElementById('st-name').value.trim();
+  if (!name) { toast('Name required / Cần nhập tên'); return; }
+  if (S.user.isManager) {
+    const curPin = document.getElementById('st-cur-pin').value;
+    const newPin = document.getElementById('st-new-pin').value;
+    if (curPin || newPin) {
+      if (curPin !== S.user.pin) { toast('Wrong PIN / PIN sai'); return; }
+      if (newPin && !/^\d{4}$/.test(newPin)) { toast('PIN must be 4 digits / PIN phải 4 chữ số'); return; }
+      if (newPin) { S.user.pin = newPin; localStorage.setItem('inv_pin', newPin); }
+    }
+  }
+  S.user.name = name;
+  localStorage.setItem('inv_name', name);
+  closeSettings();
+  toast('Saved / Đã lưu');
+}
+
+function closeSettings() { const w=document.getElementById('settings-wrap'); if(w) w.innerHTML=''; }
+
+function confirmLogout() {
+  if (!confirm('Change user? / Đổi người dùng?')) return;
+  ['inv_name','inv_isMgr','inv_pin'].forEach(k => localStorage.removeItem(k));
+  if (S.unsubCounts) S.unsubCounts();
+  S.user = { name:'', isManager:false, pin:'1234' };
+  S.invId = null; S.products = []; S.counts = {};
+  S.screen = 'setup';
+  render();
+}
+
+// ══════════════════════════════════════════════
+// RENDER: DASHBOARD
+// ══════════════════════════════════════════════
+function renderDashboard() {
+  if (!S.user.isManager) { S.screen='inventory'; render(); return; }
+
+  const cnt = countedN(), tot = totalN();
+  const zoneMap = {};
+  S.products.forEach(p => {
+    const z = p.storageLocation || 'No zone / Không có khu';
+    if (!zoneMap[z]) zoneMap[z] = { total:0, counted:0 };
+    zoneMap[z].total++;
+    const c = S.counts[pk(p)];
+    if (c && c.quantity!==null && c.quantity!=='') zoneMap[z].counted++;
+  });
+  const staffMap = {};
+  Object.values(S.counts).forEach(c => {
+    if (c.countedBy && c.quantity!==null && c.quantity!=='')
+      staffMap[c.countedBy] = (staffMap[c.countedBy]||0)+1;
+  });
+  const completed = S.invData?.status === 'completed';
+
+  document.getElementById('app').innerHTML = `
+    <div class="top-bar">
+      <div class="top-bar-main">
+        <div class="top-bar-info">
+          <div class="top-bar-title">📊 Dashboard / Bảng điều khiển</div>
+        </div>
+        <div class="top-bar-right">
+          <button class="icon-btn" onclick="S.screen='inventory';render();">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dashboard-wrap">
+      <div class="stat-card">
+        <div class="stat-label">Overall Progress / Tiến độ</div>
+        <div class="stat-val">${cnt} <span style="font-size:16px;color:var(--text-dim);">/ ${tot}</span></div>
+        <div class="stat-sub">${pct()}% counted / đã đếm</div>
+        <div class="prog-bar-wrap" style="height:8px;margin-top:12px;">
+          <div class="prog-bar-fill" style="width:${pct()}%"></div>
+        </div>
+      </div>
+
+      ${S.hasZone ? `
+      <div class="stat-card">
+        <div class="stat-label" style="margin-bottom:10px;">By Storage Zone / Theo khu</div>
+        ${Object.entries(zoneMap).sort((a,b)=>a[0].localeCompare(b[0])).map(([z,d]) => `
+          <div class="zone-row">
+            <span>📍 ${esc(z)}</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="color:var(--text-dim);">${d.counted}/${d.total}</span>
+              <div style="width:56px;height:6px;background:var(--border);border-radius:3px;overflow:hidden;">
+                <div style="width:${d.total?Math.round(d.counted/d.total*100):0}%;height:100%;background:var(--accent);border-radius:3px;"></div>
+              </div>
+            </div>
+          </div>`).join('')}
+      </div>` : ''}
+
+      <div class="stat-card">
+        <div class="stat-label" style="margin-bottom:10px;">Staff Contributions / Đóng góp</div>
+        ${Object.entries(staffMap).length
+          ? Object.entries(staffMap).sort((a,b)=>b[1]-a[1]).map(([n,c]) => `
+            <div class="staff-row">
+              <span>👤 ${esc(n)}</span>
+              <span style="color:var(--accent);font-weight:700;">${c} products</span>
+            </div>`).join('')
+          : `<div style="color:var(--text-dim);font-size:13px;">No counts yet / Chưa có đếm nào</div>`}
+      </div>
+
+      ${!completed
+        ? `<button class="btn btn-danger" style="margin-top:4px;" onclick="openCompleteConfirm()">
+             🔒 Complete inventory / Hoàn thành kiểm kê
+           </button>`
+        : `<div class="stat-card" style="text-align:center;color:var(--green);">
+             ✅ Inventory completed / Kiểm kê đã hoàn thành
+           </div>`}
+
+      ${S.user.isManager ? `<button class="export-fab" onclick="openExportFromDash()">📤 Export / Xuất</button>` : ''}
+    </div>
+    <div id="modal-wrap"></div>`;
+}
+
+function openExportFromDash() {
+  // reuse same logic
+  const withId  = S.products.filter(p => { const c=S.counts[pk(p)]; return p.id&&c&&c.quantity!==null&&c.quantity!==''; }).length;
+  const noId    = S.products.filter(p => { const c=S.counts[pk(p)]; return !p.id&&c&&c.quantity!==null&&c.quantity!==''; }).length;
+  const notDone = S.products.filter(p => { const c=S.counts[pk(p)]; return !c||c.quantity===null||c.quantity===''; }).length;
+  document.getElementById('modal-wrap').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+      <div class="modal">
+        <div class="modal-title">📤 Export / Xuất</div>
+        <div class="modal-stat"><strong>${withId}</strong> products counted / sản phẩm đã đếm</div>
+        <div class="modal-stat"><strong>${notDone}</strong> not yet counted — will not be exported / chưa đếm — sẽ không xuất</div>
+        <div class="modal-stat"><strong>${noId}</strong> excluded — no Odoo ID / bị loại — không có ID</div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" onclick="closeModal()">Cancel / Hủy</button>
+          <button class="btn btn-primary" onclick="doExport()">📥 Export / Xuất</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function openCompleteConfirm() {
+  document.getElementById('modal-wrap').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+      <div class="modal">
+        <div class="modal-title">🔒 Complete inventory / Hoàn thành kiểm kê</div>
+        <div style="font-size:14px;color:var(--text-dim);margin-bottom:14px;">
+          This will lock all editing. Are you sure? / Điều này sẽ khóa chỉnh sửa. Bạn có chắc không?
+        </div>
+        <div class="modal-stat"><strong>${countedN()}</strong> of ${totalN()} products counted / sản phẩm đã đếm</div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" onclick="closeModal()">Cancel / Hủy</button>
+          <button class="btn btn-danger" onclick="completeInventory()">Complete / Hoàn thành</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ══════════════════════════════════════════════
+// SCROLL SPY + SCROLL TOP
+// ══════════════════════════════════════════════
+function setupScrollSpy() {
+  const btn = document.getElementById('scroll-top');
+  const handler = () => btn.classList.toggle('on', window.scrollY > 220);
+  window.addEventListener('scroll', handler, { passive:true });
+}
+
+// ══════════════════════════════════════════════
+// MAIN RENDER
+// ══════════════════════════════════════════════
+function render() {
+  updateOffline();
+  if      (S.screen==='setup')     renderSetup();
+  else if (S.screen==='home')      renderHome();
+  else if (S.screen==='import')    renderImport();
+  else if (S.screen==='inventory') renderInventory();
+  else if (S.screen==='dashboard') renderDashboard();
+}
+
+// ══════════════════════════════════════════════
+// ONLINE / OFFLINE
+// ══════════════════════════════════════════════
+window.addEventListener('online',  () => { S.online=true;  updateOffline(); });
+window.addEventListener('offline', () => { S.online=false; updateOffline(); });
+
+// ══════════════════════════════════════════════
+// BOOT
+// ══════════════════════════════════════════════
+(function init() {
+  const name  = localStorage.getItem('inv_name');
+  const isMgr = localStorage.getItem('inv_isMgr') === '1';
+  const pin   = localStorage.getItem('inv_pin') || '1234';
+
+  if (name) {
+    S.user = { name, isManager: isMgr, pin };
+    S.screen = 'home';
+    render();
+    checkActiveInventory();
+  } else {
+    S.screen = 'setup';
+    render();
+  }
+})();
+</script>
+</body>
+</html>
